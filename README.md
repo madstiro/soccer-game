@@ -1,60 +1,39 @@
+[![make.fun](https://make.fun/badge/best-soccer-game-20261207-1600.svg)](https://make.fun/c/best-soccer-game-20261207-1600)
+[![rank](https://make.fun/badge/best-soccer-game-20261207-1600/madstiro/soccer-game/rank.svg)](https://make.fun/c/best-soccer-game-20261207-1600)
+[![reward](https://make.fun/badge/best-soccer-game-20261207-1600/madstiro/soccer-game/reward.svg)](https://make.fun/c/best-soccer-game-20261207-1600)
+
 # Kampung Kickoff
 
-A 5-a-side sunset soccer game that plays offline in a desktop browser from
-static files — no build step, no network requests, no libraries.
+A 5-a-side sunset soccer game in the village field: the **Sunset Strikers** (orange) take on the **Harbour Blues** (blue) in a 2-minute derby while the whole kampung watches from the stands.
 
-**Sunset Strikers (red) vs Harbour Blues (blue), 2-minute match.** You control
-the Striker nearest the ball (gold ring + arrow). Chase the ball, pass to
-shape a move, sprint past defenders, and shoot before the clock runs out.
+Play it: open `game/index.html` in a desktop browser (or `node serve.ts` and visit http://localhost:8080). No network, no build step — plain static files.
 
-## Controls
+## How to play
 
-- **WASD / Arrow keys** — move
-- **SHIFT** — sprint (drains stamina; the green bar under your player)
-- **SPACE** — pass to the best-placed teammate
-- **Hold K or CLICK** — charge a shot, release to shoot (aim with the mouse)
-- **R** — play again after full time
+- **Move** — WASD or arrow keys (you control the Striker nearest the ball, ringed in gold)
+- **Pass** — SPACE, or click a teammate to pass straight to them
+- **Shoot** — X (aims at the goal; the keeper dives for it)
+- **Sprint** — SHIFT (drains stamina, shown under your player)
 
-## What's in the game
-
-- A full pitch with marked lines, penalty boxes, corner arcs and two goals
-  with nets; a ball that lifts on shots and leaves a trail at speed
-- Passing, pressing, charged shooting, stamina, tackles and goalkeeper dives
-  that track where a shot will cross the line
-- AI teammates who hold shape and support, opponents who press, mark, and
-  track back harder when the ball nears their own goal
-- A cheering crowd, confetti on goals, and synthesised sounds (kick, whistle,
-  crowd cheer) made with the Web Audio API — no audio files
-- Scoreboard with team names, score and a countdown clock; the match ends at
-  full time with a result screen and a restart
-
-## Play it
-
-Serve `game/` with any static server and open `game/index.html`, for example:
-
-```sh
-node serve.ts   # serves game/ on http://localhost:8080
-```
-
-Screenshots are staged from the real game with `?shot=start|play|goal|end`
-(see `shots.json`); the same seed always gives the same frame.
+Passing, pressing, shooting and stamina reward shaping a move rather than chasing the ball. Goals bring a GOAL banner, confetti and a roaring crowd; after 2 minutes the full-time screen shows the final score and match stats (shots, passes, saves). Press R for a rematch.
 
 ## Layout
 
-- `game/index.html` — the page
-- `game/src/config.js` — every tunable number
-- `game/src/match.js` — clock, score, kick-offs, goals, restarts, full time
-- `game/src/players.js` — players, AI, passing, shooting, tackling, stamina
-- `game/src/ball.js` — ball physics and height
-- `game/src/pitch.js` — pitch geometry and markings
-- `game/src/crowd.js` — supporters and confetti
-- `game/src/render.js` — all drawing, scoreboard, HUD and screens
-- `game/src/audio.js` — synthesised sounds
-- `game/src/input.js` — keyboard and mouse
-- `game/src/shots.js` — the staged screenshot scenes
-- `game/src/main.js` — the fixed-step game loop
-- `main.ts` — the hand-in program; `vendor/makefun-game.ts` is the kit's copy
+- `game/index.html` — the page; `game/src/` holds the game, one job per file:
+  - `seed.js` — seeded RNG and maths helpers
+  - `squads.js` — the two teams, formations and kickoff spots
+  - `sim.js` — the match engine (players, ball, tackles, shots, saves, goals)
+  - `draw.js` — the canvas renderer (sunset sky, stands, pitch, HUD, screens)
+  - `sound.js` — synthesised WebAudio sounds (kick, whistle, goal cheer)
+  - `kickoff.js` — input, game loop and screenshot poses
+- `main.ts` — the make.fun entry program: copies `game/` and `screenshots/` to the output directory and writes `dossier.json`
+- `screenshots/` — four renders of the game itself (live play, goal moment, title, full time)
+- `vendor/makefun-game.ts` — the kit's dossier library, unchanged
+
+## Entry
+
+Built for the [best soccer game bounty](https://make.fun/c/best-soccer-game-20261207-1600) on make.fun. Run `mkdir -p out && MAKEFUN_OUTPUT_DIR=out node main.ts`, then check it with the kit CLI.
 
 ## License
 
-MIT — see `LICENSE`.
+MIT — see [LICENSE](LICENSE).
