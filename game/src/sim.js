@@ -50,7 +50,7 @@
       clock: MATCH_SECONDS,
       score: { strikers: 0, blues: 0 },
       players: players,
-      ball: { x: PITCH.midX, y: PITCH.midY, z: 0, vx: 0, vy: 0, vz: 0, owner: null, lastTouch: null, loose: true },
+      ball: { x: PITCH.midX, y: PITCH.midY, z: 0, vx: 0, vy: 0, vz: 0, owner: null, lastTouch: null, loose: true, trail: [] },
       controlled: null,
       stats: {
         shots: { strikers: 0, blues: 0 },
@@ -64,6 +64,10 @@
       lastScorer: null,
       lastGoalTeam: null,
       confetti: [],
+      floaters: [],
+      shake: 0,
+      netRipple: 0,
+      switchHold: 0,
       crowd: 0.25,
       whistle: 0,
       message: '',
@@ -176,6 +180,7 @@
     match.ball.loose = true;
     match.ball.lastTouch = shooter;
     match.stats.shots[team.id]++;
+    match.floaters.push({ x: shooter.x, y: shooter.y - 42, text: 'SHOT!', life: 1 });
     match.events.push({ type: 'shot', team: team.id, t: MATCH_SECONDS - match.clock });
     if (match.controlled === shooter) match.controlled = null;
   }
@@ -211,6 +216,46 @@
     return best;
   }
 
+  // Through-ball: lead the best forward runner by velocity x 0.6, aim the pass
+  // ahead of them toward goal, and hit it harder than a normal pass (640).
+  function throughBall(match, passer) {
+    var mates = teamPlayers(match, passer.team.id).filter(function (p) { return p !== passer && p.role !== 'GK'; });
+    var gx = goalXFor(passer.team);
+    var best = null;
+    var bestScore = -Infinity;
+    mates.forEach(function (m) {
+      var forward = passer.team.attackRight ? m.x - passer.x : passer.x - m.x;
+      var score = forward * 1.4 - KK.dist(passer.x, passer.y, m.x, m.y) * 0.3;
+      if (score > bestScore) { bestScore = score; best = m; }
+    });
+    if (!best) return;
+    var leadX = best.x + best.vx * 0.6;
+    var leadY = best.y + best.vy * 0.6;
+    var ax = KK.lerp(leadX, gx, 0.35);
+    var ay = KK.lerp(leadY, PITCH.midY, 0.35);
+    var d = KK.dist(passer.x, passer.y, ax, ay);
+    if (d < 4) return;
+    match.ball.vx = ((ax - passer.x) / d) * 640;
+    match.ball.vy = ((ay - passer.y) / d) * 640;
+    match.ball.vz = 20;
+    match.ball.owner = null;
+    match.ball.loose = true;
+    match.ball.lastTouch = passer;
+    match.ball.intended = best;
+    match.stats.passes[passer.team.id].attempted++;
+    match.events.push({ type: 'through', team: passer.team.id, t: MATCH_SECONDS - match.clock });
+    if (match.controlled === passer) match.controlled = null;
+  }
+
+  // Manual switch: cycle the controlled player among the Strikers' outfielders.
+  function cycleControlled(match) {
+    var outfield = teamPlayers(match, 'strikers').filter(function (p) { return p.role !== 'GK'; });
+    if (!outfield.length) return;
+    var idx = outfield.indexOf(match.controlled);
+    match.controlled = outfield[(idx + 1) % outfield.length];
+    match.switchHold = 2; // hold off the auto-switch while the player takes over
+  }
+
   function burstConfetti(match, x, y) {
     var colors = ['#ffd23e', '#ff7a1a', '#2b6cff', '#ff4d6d', '#7CFC9A', '#ffffff'];
     for (var i = 0; i < 130; i++) {
@@ -233,6 +278,8 @@
     match.state = 'goal';
     match.goalBanner = GOAL_BANNER_SECONDS;
     match.crowd = 1;
+    match.shake = 12;
+    match.netRipple = 1.4;
     var gx = goalXFor(scoringTeam);
     // Burst just inside the goal so the confetti stays on screen.
     burstConfetti(match, gx + (scoringTeam.attackRight ? -60 : 60), PITCH.midY);
@@ -253,6 +300,9 @@
 
   function updateBall(match, dt) {
     var b = match.ball;
+    // Motion trail: the last 6 ground positions, newest last.
+    b.trail.push({ x: b.x, y: b.y });
+    if (b.trail.length > 6) b.trail.shift();
     if (b.owner) {
       var o = b.owner;
       b.x = o.x + Math.cos(o.facing) * 15;
@@ -332,6 +382,7 @@
         b.vz = 60;
         b.loose = true;
         match.stats.saves[gk.team.id]++;
+        match.floaters.push({ x: gk.x, y: gk.y - 42, text: 'SAVE!', life: 1 });
         match.crowd = Math.max(match.crowd, 0.8);
         match.events.push({ type: 'save', team: gk.team.id, t: MATCH_SECONDS - match.clock });
         gk.diveT = 0.5;
@@ -415,6 +466,12 @@
   function updateHuman(match, p, input, dt) {
     if (!p) return;
     var b = match.ball;
+    if (input.switch) {
+      input.switch = false;
+      cycleControlled(match);
+      p = match.controlled;
+      b = match.ball;
+    }
     var mx = (input.right ? 1 : 0) - (input.left ? 1 : 0);
     var my = (input.down ? 1 : 0) - (input.up ? 1 : 0);
     if (input.moveTarget) {
@@ -440,7 +497,10 @@
     p.stamina = Math.min(100, p.stamina + (p.sprinting ? 0 : 13 * dt));
 
     if (b.owner === p) {
-      if (input.pass) {
+      if (input.through) {
+        input.through = false;
+        throughBall(match, p);
+      } else if (input.pass) {
         input.pass = false;
         var target = input.passTarget || choosePassTarget(match, p);
         if (target) passBall(match, p, target);
@@ -453,6 +513,14 @@
 
   function update(match, input, dt) {
     updateConfetti(match, dt);
+    // Feel timers decay in every state so a goal banner still shakes and ripples.
+    if (match.shake > 0) match.shake = Math.max(0, match.shake - dt * 16);
+    if (match.netRipple > 0) match.netRipple = Math.max(0, match.netRipple - dt * 1.1);
+    if (match.switchHold > 0) match.switchHold -= dt;
+    for (var fi = match.floaters.length - 1; fi >= 0; fi--) {
+      match.floaters[fi].life -= dt * 0.9;
+      if (match.floaters[fi].life <= 0) match.floaters.splice(fi, 1);
+    }
     if (match.state === 'goal') {
       match.goalBanner -= dt;
       match.players.forEach(function (p) { integrate(p, dt); });
@@ -501,9 +569,12 @@
       integrate(p, dt);
     });
 
-    // The human's controlled player follows the ball when play moves on.
-    if (match.ball.owner && match.ball.owner.team.id === 'blues') pickControlled(match);
-    if (!match.ball.owner) pickControlled(match);
+    // The human's controlled player follows the ball when play moves on,
+    // unless they just switched manually (switchHold).
+    if (match.switchHold <= 0) {
+      if (match.ball.owner && match.ball.owner.team.id === 'blues') pickControlled(match);
+      if (!match.ball.owner) pickControlled(match);
+    }
     updateBall(match, dt);
   }
 
@@ -528,6 +599,8 @@
   KK.teamPlayers = teamPlayers;
   KK.goalXFor = goalXFor;
   KK.shoot = shoot;
+  KK.throughBall = throughBall;
+  KK.cycleControlled = cycleControlled;
   KK.burstConfetti = burstConfetti;
   KK.passBall = passBall;
   KK.choosePassTarget = choosePassTarget;

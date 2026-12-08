@@ -154,8 +154,10 @@
     });
   }
 
-  function drawGoals(ctx) {
+  function drawGoals(ctx, match) {
     // Nets behind each goal line, drawn as a white frame with a mesh.
+    // A fresh goal ripples the mesh: the offset wobbles while netRipple runs.
+    var ripple = match.netRipple || 0;
     [[PITCH.left, -1], [PITCH.right, 1]].forEach(function (side) {
       var x = side[0];
       var dir = side[1];
@@ -165,16 +167,18 @@
       ctx.strokeStyle = 'rgba(255,255,255,0.55)';
       ctx.lineWidth = 1;
       for (var i = 0; i <= 4; i++) {
+        var wob = ripple * Math.sin(i * 1.9 + ripple * 9) * 3;
         ctx.beginPath();
-        ctx.moveTo(x + dir * (PITCH.goalDepth * i) / 4, PITCH.goalTop);
-        ctx.lineTo(x + dir * (PITCH.goalDepth * i) / 4, PITCH.goalBottom);
+        ctx.moveTo(x + dir * (PITCH.goalDepth * i) / 4 + wob, PITCH.goalTop);
+        ctx.lineTo(x + dir * (PITCH.goalDepth * i) / 4 + wob, PITCH.goalBottom);
         ctx.stroke();
       }
       for (var j = 0; j <= 5; j++) {
         var y = PITCH.goalTop + ((PITCH.goalBottom - PITCH.goalTop) * j) / 5;
+        var wob2 = ripple * Math.sin(j * 2.3 + ripple * 9) * 2;
         ctx.beginPath();
-        ctx.moveTo(Math.min(x, gx), y);
-        ctx.lineTo(Math.max(x, gx), y);
+        ctx.moveTo(Math.min(x, gx), y + wob2);
+        ctx.lineTo(Math.max(x, gx), y + wob2);
         ctx.stroke();
       }
       ctx.strokeStyle = '#ffffff';
@@ -209,11 +213,34 @@
       ctx.arc(p.x, y, 19, 0, Math.PI * 2);
       ctx.stroke();
     }
+    // Legs: two small ticks under the shirt, alternating phase with movement.
+    var spd = Math.hypot(p.vx, p.vy);
+    var phase = time * (5 + spd * 0.06) + p.number * 1.7;
+    var swing = spd > 20 ? Math.sin(phase) * 4 : 0;
+    ctx.strokeStyle = p.team.shorts;
+    ctx.lineWidth = 3;
+    ctx.lineCap = 'round';
+    ctx.beginPath();
+    ctx.moveTo(p.x - 4, y + 10);
+    ctx.lineTo(p.x - 4 + swing, y + 19);
+    ctx.moveTo(p.x + 4, y + 10);
+    ctx.lineTo(p.x + 4 - swing, y + 19);
+    ctx.stroke();
+    ctx.lineCap = 'butt';
     // Body: shirt circle, shorts hint, head.
     ctx.fillStyle = p.team.shirt;
     ctx.beginPath();
     ctx.arc(p.x, y, 13, 0, Math.PI * 2);
     ctx.fill();
+    // Two horizontal trim stripes across the shirt.
+    ctx.save();
+    ctx.beginPath();
+    ctx.arc(p.x, y, 13, 0, Math.PI * 2);
+    ctx.clip();
+    ctx.fillStyle = p.team.trim;
+    ctx.fillRect(p.x - 13, y - 6, 26, 3);
+    ctx.fillRect(p.x - 13, y + 2, 26, 3);
+    ctx.restore();
     ctx.fillStyle = p.team.shorts;
     ctx.beginPath();
     ctx.arc(p.x, y + 8, 7, 0, Math.PI);
@@ -258,27 +285,56 @@
   function drawBall(ctx, match) {
     var b = match.ball;
     var lift = b.z * 0.35;
-    ctx.fillStyle = 'rgba(0,0,0,0.3)';
+    // Motion trail: the last 6 ground positions, fading from old to new.
+    var trail = b.trail || [];
+    for (var i = 0; i < trail.length; i++) {
+      var t = trail[i];
+      var a = 0.10 + (i / Math.max(1, trail.length - 1)) * 0.35;
+      var tr = 5 + (i / Math.max(1, trail.length - 1)) * 6;
+      ctx.fillStyle = 'rgba(255,255,255,' + a.toFixed(2) + ')';
+      ctx.beginPath();
+      ctx.arc(t.x, t.y, tr, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    // Shadow: bigger than before, and it shrinks as the ball climbs.
+    var shR = 11 - Math.min(5, b.z * 0.03);
+    ctx.fillStyle = 'rgba(0,0,0,0.32)';
     ctx.beginPath();
-    ctx.ellipse(b.x, b.y + 4, 7 - Math.min(3, b.z * 0.02), 3, 0, 0, Math.PI * 2);
+    ctx.ellipse(b.x, b.y + 4, shR, shR * 0.42, 0, 0, Math.PI * 2);
     ctx.fill();
-    var r = 8 + b.z * 0.02;
+    var r = 13 + b.z * 0.02;
     ctx.fillStyle = '#ffffff';
     ctx.beginPath();
     ctx.arc(b.x, b.y - lift, r, 0, Math.PI * 2);
     ctx.fill();
     ctx.strokeStyle = '#222222';
-    ctx.lineWidth = 1;
+    ctx.lineWidth = 1.5;
     ctx.stroke();
     ctx.fillStyle = '#222222';
     ctx.beginPath();
-    ctx.arc(b.x, b.y - lift, 2.6, 0, Math.PI * 2);
+    ctx.arc(b.x, b.y - lift, 4, 0, Math.PI * 2);
     ctx.fill();
     ctx.beginPath();
-    ctx.arc(b.x - 5, b.y - lift - 3, 1.6, 0, Math.PI * 2);
-    ctx.arc(b.x + 5, b.y - lift + 2, 1.6, 0, Math.PI * 2);
-    ctx.arc(b.x - 1, b.y - lift + 5, 1.6, 0, Math.PI * 2);
+    ctx.arc(b.x - 8, b.y - lift - 5, 2.4, 0, Math.PI * 2);
+    ctx.arc(b.x + 8, b.y - lift + 3, 2.4, 0, Math.PI * 2);
+    ctx.arc(b.x - 2, b.y - lift + 8, 2.4, 0, Math.PI * 2);
     ctx.fill();
+  }
+
+  function drawFloaters(ctx, match) {
+    (match.floaters || []).forEach(function (f) {
+      var rise = (1 - f.life) * 34;
+      ctx.globalAlpha = Math.max(0, Math.min(1, f.life));
+      ctx.font = 'bold 20px sans-serif';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.lineWidth = 4;
+      ctx.strokeStyle = 'rgba(0,0,0,0.6)';
+      ctx.strokeText(f.text, f.x, f.y - rise);
+      ctx.fillStyle = f.text === 'SAVE!' ? '#9ecbff' : '#ffd23e';
+      ctx.fillText(f.text, f.x, f.y - rise);
+    });
+    ctx.globalAlpha = 1;
   }
 
   function drawConfetti(ctx, match) {
@@ -316,13 +372,13 @@
     ctx.font = '11px sans-serif';
     ctx.fillText('2-MIN MATCH', 335, 42);
     ctx.fillText('KAMPUNG KICKOFF', 625, 42);
-    // Bottom hint bar.
-    ctx.fillStyle = 'rgba(20,12,40,0.7)';
-    roundRect(ctx, 210, 566, 540, 26, 10);
+    // Bottom hint bar: near-opaque so the stand crowd dots do not bleed through.
+    ctx.fillStyle = 'rgba(20,12,40,0.92)';
+    roundRect(ctx, 160, 566, 640, 26, 10);
     ctx.fill();
     ctx.fillStyle = '#ffffff';
     ctx.font = '12px sans-serif';
-    ctx.fillText('WASD / Arrows move   •   SPACE pass   •   X shoot   •   SHIFT sprint   •   Click a teammate to pass', 480, 579);
+    ctx.fillText('WASD move   •   SPACE pass   •   SPACE+SHIFT through-ball   •   X shoot   •   SHIFT sprint   •   Q switch   •   Click a teammate to pass', 480, 579);
   }
 
   function drawTitle(ctx, match) {
@@ -343,17 +399,19 @@
     ctx.fillText('Two minutes. One ball. The whole kampung is watching.', 480, 306);
     // Controls card.
     ctx.fillStyle = 'rgba(255,255,255,0.10)';
-    roundRect(ctx, 280, 340, 400, 108, 14);
+    roundRect(ctx, 280, 330, 400, 156, 14);
     ctx.fill();
     ctx.fillStyle = '#ffffff';
     ctx.font = '15px sans-serif';
-    ctx.fillText('Move — WASD or arrow keys', 480, 368);
-    ctx.fillText('Pass — SPACE (or click a teammate)', 480, 392);
-    ctx.fillText('Shoot — X    •    Sprint — SHIFT', 480, 416);
-    ctx.fillText('You play the Strikers, in orange', 480, 440);
+    ctx.fillText('Move — WASD or arrow keys', 480, 356);
+    ctx.fillText('Pass — SPACE (or click a teammate)', 480, 378);
+    ctx.fillText('Through-ball — SPACE + SHIFT', 480, 400);
+    ctx.fillText('Shoot — X    •    Sprint — SHIFT', 480, 422);
+    ctx.fillText('Switch player — Q or TAB', 480, 444);
+    ctx.fillText('You play the Strikers, in orange', 480, 466);
     ctx.fillStyle = '#ffd23e';
     ctx.font = 'bold 20px sans-serif';
-    ctx.fillText(match.state === 'title' ? 'Press ENTER or click to kick off' : '', 480, 500);
+    ctx.fillText(match.state === 'title' ? 'Press ENTER or click to kick off' : '', 480, 516);
   }
 
   function drawGoalBanner(ctx, match) {
@@ -427,13 +485,20 @@
   function drawMatch(ctx, match, time) {
     drawSky(ctx, match);
     drawCrowd(ctx, match, time);
+    // Camera shake on goal: the world jolts, the HUD stays steady.
+    ctx.save();
+    if (match.shake > 0) {
+      ctx.translate(Math.sin(time * 61) * match.shake, Math.cos(time * 53) * match.shake * 0.7);
+    }
     drawPitch(ctx);
-    drawGoals(ctx);
+    drawGoals(ctx, match);
     // Players sorted so lower ones paint over higher ones.
     var sorted = match.players.slice().sort(function (a, b) { return a.y - b.y; });
     sorted.forEach(function (p) { drawPlayer(ctx, match, p, time); });
     drawBall(ctx, match);
     drawConfetti(ctx, match);
+    drawFloaters(ctx, match);
+    ctx.restore();
     drawHUD(ctx, match);
     if (match.state === 'title') drawTitle(ctx, match);
     if (match.state === 'goal') drawGoalBanner(ctx, match);

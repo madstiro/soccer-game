@@ -12,6 +12,8 @@ Play it: open `game/index.html` in a desktop browser (or `node serve.ts` and vis
 
 - **Move** — WASD or arrow keys (you control the Striker nearest the ball, ringed in gold)
 - **Pass** — SPACE, or click a teammate to pass straight to them
+- **Through-ball** — SPACE + SHIFT: leads your best forward runner toward goal, faster than a normal pass
+- **Switch player** — Q or TAB cycles the controlled Striker among the outfielders
 - **Shoot** — X (aims at the goal; the keeper dives for it)
 - **Sprint** — SHIFT (drains stamina, shown under your player)
 

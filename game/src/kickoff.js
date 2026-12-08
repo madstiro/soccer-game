@@ -15,9 +15,10 @@
   var shot = params.get('shot') || '';
 
   var match = KK.createMatch(seed);
-  var input = { up: false, down: false, left: false, right: false, sprint: false, pass: false, shoot: false, passTarget: null, moveTarget: null };
+  var input = { up: false, down: false, left: false, right: false, sprint: false, pass: false, through: false, switch: false, shoot: false, passTarget: null, moveTarget: null };
   var time = 0;
   var lastEventCount = 0;
+  var throughFired = false;
   var acc = 0;
   var lastT = 0;
 
@@ -56,19 +57,24 @@
     m.stats.saves.strikers = 1;
     var rng = KK.makeRng(m.seed * 31 + 4);
     var rian = findPlayer(m, 'strikers', 11);
-    rian.x = 688;
-    rian.y = 286;
+    rian.x = 640;
+    rian.y = 300;
     rian.facing = 0;
     m.ball.owner = rian;
     m.ball.loose = false;
-    m.ball.x = 703;
-    m.ball.y = 286;
+    m.ball.x = 655;
+    m.ball.y = 300;
     scatterPlayers(m, rng);
-    rian.x = 688;
-    rian.y = 286;
+    rian.x = 640;
+    rian.y = 300;
+    // Joko runs ahead toward goal as the through-ball target.
+    var joko = findPlayer(m, 'strikers', 9);
+    joko.x = 800;
+    joko.y = 250;
+    joko.facing = 0;
     var dedi = findPlayer(m, 'blues', 3);
-    dedi.x = 716;
-    dedi.y = 306;
+    dedi.x = 700;
+    dedi.y = 400;
     dedi.facing = Math.PI;
     var kapten = findPlayer(m, 'blues', 1);
     kapten.x = PITCH.right - 26;
@@ -105,6 +111,8 @@
     kapten.diveT = 0.4;
     KK.burstConfetti(m, PITCH.right - 60, PITCH.midY);
     m.crowd = 1;
+    m.shake = 8;
+    m.netRipple = 1.2;
     m.stats.shots.strikers = 6;
     m.stats.shots.blues = 4;
     m.stats.passes.strikers.attempted = 26;
@@ -180,13 +188,22 @@
       return;
     }
     if (e.code === 'Space') {
-      if (match.state === 'play') input.pass = true;
+      if (match.state === 'play') {
+        // SPACE + SHIFT (sprint held) is the through-ball.
+        if (input.sprint) input.through = true;
+        else input.pass = true;
+      }
       startIfTitle();
       e.preventDefault();
       return;
     }
     if (e.code === 'KeyX' && match.state === 'play') {
       input.shoot = true;
+      return;
+    }
+    if ((e.code === 'KeyQ' || e.code === 'Tab') && match.state === 'play') {
+      input.switch = true;
+      e.preventDefault();
       return;
     }
     var dir = KEYMAP[e.code];
@@ -244,11 +261,22 @@
     var elapsed = Math.min(0.1, (t - lastT) / 1000);
     lastT = t;
     time += elapsed;
+    // Scripted play shot: once the carrier has the ball, thread a through-ball
+    // so the cover frame catches the ball mid-pass with its trail showing.
+    // Retries until it actually fires (an early tackle can spoil the first try).
+    if (shot === 'play' && !throughFired && time > 0.6) {
+      if (match.ball.owner && match.ball.owner.team.id === 'strikers') {
+        throughFired = true;
+        KK.throughBall(match, match.ball.owner);
+      }
+    }
     if (match.state === 'play' || match.state === 'goal') {
       acc += elapsed;
       while (acc >= DT) {
         KK.updateMatch(match, input, DT);
         input.pass = false;
+        input.through = false;
+        input.switch = false;
         input.shoot = false;
         input.passTarget = null;
         acc -= DT;
@@ -259,6 +287,7 @@
       }
     }
     playNewEvents();
+    KK.Sound.setCrowd(match.crowd);
     KK.drawMatch(ctx, match, time);
     if (!global.__shotReady) global.__shotReady = true;
   }
